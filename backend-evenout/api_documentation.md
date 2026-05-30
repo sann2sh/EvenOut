@@ -286,3 +286,147 @@ Example 3: Updating ONLY the Avatar
   "avatar_url": "https://example.com/new-avatar.png"
 }
 ```
+
+
+New/Updated Endpoints
+PATCH /api/v1/users/me — Now also accepts username
+```
+json
+{
+  "username": "sann2sh",
+  "display_name": "Sann",
+  "phone_number": "+977980000000",
+  "avatar_url": "https://..."
+}
+```
+Username rules: 3–50 chars, only letters, numbers, underscores (sann_2sh ✅, sann 2sh ❌)
+If username is already taken, returns 409 Conflict with a clear error message.
+
+
+GET /api/v1/users/search?query=sann — New search endpoint
+
+Searches by both username AND display_name (case-insensitive).
+Excludes yourself from results.
+Returns up to 20 matches: [{ id, username, display_name, avatar_url }]
+
+
+
+
+## 4. Test Case B: Parse via Public Image URL
+
+*This mirrors exactly what the mobile app does when uploading to Supabase Storage first and sending the URL to NestJS.*
+
+1. Create a new request in Postman:
+   - **Method**: `POST`
+   - **URL**: `{{baseUrl}}/expenses/parse-receipt`
+   - **Auth**: `Bearer Token` -> `{{token}}`
+2. Select the **Body** tab:
+   - Choose **raw** and set the format to **JSON**.
+   - Provide the public URL of the receipt image:
+     ```json
+     {
+       "imageUrl": "https://raw.githubusercontent.com/tesseract-ocr/tesseract/main/testing/eurotext.png"
+     }
+     ```
+3. Click **Send**!
+
+### Expected Result
+The backend downloads the image from the URL, sends it base64-encoded to Claude, and returns the structured JSON of items.
+
+---
+
+## 5. Test Case C: Save Expense with Receipt Attachment
+
+After parsing the receipt, the user assigns the dishes/items on the UI and confirms the expense. When saving, the client submits the expense along with the `receipt_url` and `parsed_items`.
+
+1. Create a new request in Postman:
+   - **Method**: `POST`
+   - **URL**: `{{baseUrl}}/expenses`
+   - **Auth**: `Bearer Token` -> `{{token}}`
+2. Select the **Body** tab -> **raw (JSON)**:
+   ```json
+   {
+     "id": "a3bb98d2-441a-4d92-9335-bf4788c2be0f",
+     "group_id": "<YOUR_GROUP_ID>",
+     "amount": 1450,
+     "description": "Dinner at Roadhouse",
+     "split_mode": "exact",
+     "splits": [
+       { "user_id": "<YOUR_USER_ID>", "amount": 750 },
+       { "user_id": "<FRIEND_USER_ID>", "amount": 700 }
+     ],
+     "receipt_url": "https://your-supabase-bucket.supabase.co/storage/v1/object/public/receipts/roadhouse_dinner.jpg",
+     "parsed_items": [
+       {
+         "name": "Margarita Pizza",
+         "quantity": 1,
+         "unit_price": 750.00,
+         "line_total": 750.00
+       },
+       {
+         "name": "Everest Beer",
+         "quantity": 2,
+         "unit_price": 350.00,
+         "line_total": 700.00
+       }
+     ]
+   }
+   ```
+3. Click **Send**!
+
+
+
+
+
+
+### Backend (NestJS)
+
+#### [NEW] Firebase Service Integration
+- Install dependencies: `firebase-admin`, `@nestjs/schedule`
+- Create `FirebaseModule` and `FirebaseService` to initialize the Admin SDK using your service account credentials.
+
+#### [MODIFY] Users Module
+- Add endpoint `PATCH /users/fcm-token` to allow the Flutter frontend to update the `fcm_token` column in the `users` table whenever the device token refreshes.
+
+#### [NEW] Nudges Module (Phase 2B - User Triggered)
+- Create `NudgesController` with `POST /nudges/send`.
+- Validates the request (ensures the requester is actually owed money by the target).
+- Selects a random, quirky template (e.g., *"Did you forget your wallet in 2012? Pay [Name] Rs. 500!"*).
+- Dispatches the push notification via `FirebaseService`.
+
+#### [NEW] Cron / Scheduler Module (Phase 2A - Periodic)
+- Create `ScheduleModule` using `@nestjs/schedule`.
+- Implement a `@Cron()` job that runs daily.
+- It will query the `peer_balances` SQL view. If it finds debts older than a specified threshold, it automatically triggers a reminder notification to the debtor's `fcm_token`.
+
+---
+### Frontend (Flutter App)
+
+Even though I am strictly managing the backend code, here is exactly what you will need to build in the Flutter frontend:
+
+#### 1. Firebase Setup
+- Go to the Firebase Console -> Add Project -> "EvenOut".
+- Register your Android app (download `google-services.json` into `android/app/`).
+- Register your iOS app (download `GoogleService-Info.plist` into `ios/Runner/`).
+
+#### 2. Install Packages
+```yaml
+dependencies:
+  firebase_core: ^latest
+  firebase_messaging: ^latest
+  flutter_local_notifications: ^latest
+```
+
+#### 3. Token Registration Flow
+On app startup (after a user logs in), run this logic:
+1. Request notification permissions: `FirebaseMessaging.instance.requestPermission()`
+2. Get the token: `String? token = await FirebaseMessaging.instance.getToken();`
+3. Send this token to your backend via the new `PATCH /api/v1/users/fcm-token` API.
+
+#### 4. Handling Notifications
+- **Foreground**: Listen to `FirebaseMessaging.onMessage` and display a local popup or snackbar.
+- **Background/Terminated**: Define a top-level `@pragma('vm:entry-point')` function for `FirebaseMessaging.onBackgroundMessage` so the OS can display the standard system notification tray.
+
+#### 5. UI Implementation
+- On the "Balances" screen, next to any user who owes you money, add a "Nudge" (🔔) button.
+- Tapping it calls `POST /api/v1/nudges/send` with the debtor's `user_id`.
