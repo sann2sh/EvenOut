@@ -16,31 +16,29 @@ EvenOut is a smart group expense management application designed to eliminate th
 
 ## 🏗️ Architecture & Technology Stack
 
-The project utilizes a strict monorepo architecture for synchronized models, types, and rapid deployment.
+The project uses a monorepo architecture pairing a Flutter mobile client with a NestJS + Supabase PostgreSQL backend.
 
-- **Mobile Frontend**: Flutter (Dart) with Riverpod, offline queuing (Isar/Hive), camera, qr_flutter, and speech_to_text.
-- **Backend API**: Node.js + NestJS via REST endpoints, deployed on Render.
-- **Database & BaaS**: Supabase (PostgreSQL, Row-Level Security, Auth, Storage) and Realtime WebSockets.
-- **External APIs**: Google Cloud Vision / Anthropic API (OCR), Gemini API (Fast NLP), Firebase Cloud Messaging (FCM).
+- **Mobile Frontend**: Flutter (Dart) with Riverpod, GoRouter, local SQLite offline queue (`sqflite`), camera/gallery capture (`image_picker`), and Firebase Cloud Messaging (`firebase_messaging`).
+- **Backend API**: TypeScript + Node.js + NestJS 11 (`@nestjs/schedule` cron jobs, 37 REST endpoints).
+- **Database & BaaS**: Supabase (PostgreSQL, Row-Level Security across 11 tables, `peer_balances` SQL ledger view, PL/pgSQL triggers, Auth, Storage).
+- **AI & Notifications**: Anthropic Claude Vision (`claude-sonnet-4-6`) for structured Nepali receipt OCR, Firebase Admin SDK (FCM) for manual and scheduled payment nudges.
 
 ### Repository Structure
 ```
 /evenout-monorepo
-├── /backend-evenout  # Main monolithic API (Node.js/NestJS)
-├── /frontend_evenout # Primary user application (Flutter)
-└── /supabase         # Database schemas, RLS policies, and SQL Views
+├── /backend-evenout  # NestJS 11 API + Supabase SQL migrations & views
+├── /frontend_evenout # Flutter mobile application (Riverpod + sqflite offline queue)
+└── /docs             # Architecture & API documentation
 ```
 
 ## ✨ Core Features
 
-1. **The Ledger Engine**: Foundational layer tracking peer obligations using a flat PostgreSQL schema with real-time sync. Settling up triggers an eSewa deep link.
-2. **Offline-First Action Queue**: Users can log expenses offline. A local queue caches requests and pushes to the backend upon network restoration.
-3. **QR Group Creation**: Frictionless onboarding for table groups using dynamic QR codes and deep links.
-4. **Intelligent OCR Bill Scanning**: Scans physical receipts and auto-populates structured split allocations via Cloud Vision API.
-5. **Hands-Free Voice Payments**: Voice-to-text logging using LLM APIs to extract the payer, payee, and amount automatically.
-6. **Context-Aware Notifications**: Quirky, gamified "Duolingo-style" push notifications to nudge users about pending debts.
-7. **Gamified Splitting ("Chaos Roulette" & SplitScore)**: Features a high-stakes digital spin wheel for randomized splits and a credit score system to reward timely settlements.
-8. **Greedy Debt Simplification**: A mathematical engine that minimizes the total number of transactions required to settle a group by bypassing intermediate debtors.
+1. **The Ledger Engine (`peer_balances` SQL View)**: Tracks group and P2P obligations in PostgreSQL with Row-Level Security, database triggers, and settlement recording.
+2. **Offline-First Expense Queue**: Logs expenses locally in SQLite (`sqflite`) when offline and replays them idempotently (`UPSERT` on client-generated UUIDs) when connectivity returns.
+3. **Multimodal AI Receipt OCR**: Uploads receipt photos (supporting eSewa/Khalti, VAT, and handwritten Nepali bills) to Claude Vision (`claude-sonnet-4-6`) to extract structured NPR line items and confidence scores.
+4. **Greedy Debt Simplification**: Two-pointer settlement engine (`BalancesService`) that matches largest debtors against largest creditors to minimize the total number of transfers needed to settle a group.
+5. **Automated & Manual Payment Nudges**: Push notifications via Firebase Cloud Messaging, including a daily scheduled `@Cron` job that detects unsettled splits older than 3 days and reminds debtors.
+6. **Flexible & Gamified Splitting**: Supports equal, exact, percentage, and randomized "Chaos Roulette" splits across groups and P2P friendships.
 
 ## 🛠️ Getting Started
 

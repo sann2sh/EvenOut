@@ -20,10 +20,16 @@ void main() async {
   // Initialize Firebase
   await Firebase.initializeApp();
 
-  // Initialize Supabase with Secure Storage
+  // Initialize Supabase with Secure Storage (pass via --dart-define in production)
   await Supabase.initialize(
-    url: 'https://your-project.supabase.co',
-    anonKey: 'your-supabase-anon-key',
+    url: const String.fromEnvironment(
+      'SUPABASE_URL',
+      defaultValue: 'https://your-project.supabase.co',
+    ),
+    anonKey: const String.fromEnvironment(
+      'SUPABASE_ANON_KEY',
+      defaultValue: 'your-supabase-anon-key',
+    ),
     authOptions: FlutterAuthClientOptions(
       localStorage: SecureLocalStorage(),
     ),
